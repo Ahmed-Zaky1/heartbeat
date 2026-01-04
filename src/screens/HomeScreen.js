@@ -7,7 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import { Audio } from 'expo-av'; 
-import { doc, setDoc, collection, onSnapshot } from 'firebase/firestore'; 
+import { doc, setDoc, collection, onSnapshot, getDoc } from 'firebase/firestore'; // Added getDoc
 import { listAll, getDownloadURL, ref } from 'firebase/storage'; 
 import { db, auth, storage } from '../firebaseConfig'; 
 
@@ -22,9 +22,9 @@ const ADMIN_UID = "7mUi2fWqnrgjtNS7cSBE2VrQx3u2"; // You
 const HER_UID = "bNozDEW0WgguXL6mxCRr9GU6oE53";   // Her
 
 // --- IMPORTANT DATES (FINAL) ---
-const ANNIVERSARY_DATE = "2023-08-02"; // Started dating Aug 2, 2023
-const HER_BIRTHDAY = "2002-02-02";     // Her: Feb 2, 2002
-const HIS_BIRTHDAY = "1999-12-12";     // You: Dec 12, 1999
+const ANNIVERSARY_DATE = "2023-08-02"; 
+const HER_BIRTHDAY = "2002-02-02";     
+const HIS_BIRTHDAY = "1999-12-12";     
 
 // --- QUIP LISTS ---
 const KISS_QUIPS_FOR_HER = ["She definitely felt that.", "Her knees just got weak.", "Blush detected.", "She's smiling like a dork.", "Target: Her Lips. Captured.", "You ruined her focus.", "She loves you. Obviously.", "Digital lipstick applied.", "Heart rate spike (Hers).", "Smooch delivered.", "She's typing 'I miss you'.", "She might demand a real one.", "Butterflies deployed.", "She's rolling her eyes (affectionately).", "Direct hit to her heart.", "She checked her reflection.", "She's trying to act cool.", "She bit her lip.", "She's showing her friends.", "She's thinking about you.", "She is now distracted.", "She whispered 'idiot' (affectionately).", "She loves you more than coffee.", "She got chills.", "She's looking at your pic.", "She sighed happily.", "Sending cheesy emoji...", "She's yours.", "She forgot what she was doing."];
@@ -37,29 +37,21 @@ const VIEW_DURATION = 6000;
 const FADE_DURATION = 1500; 
 
 export default function HomeScreen({ navigation }) {
-  // --- STATE ---
   const [vaultUrls, setVaultUrls] = useState([]); 
   const [indexA, setIndexA] = useState(0);
   const [indexB, setIndexB] = useState(1);
   const fadeAnim = useRef(new Animated.Value(0)).current; 
   const [showingA, setShowingA] = useState(true);
-
-  // GAME STATE
   const [energy, setEnergy] = useState(1000000);
   const [isCharging, setIsCharging] = useState(false);
   const [particles, setParticles] = useState([]);
-  
-  // MODAL
   const [modalVisible, setModalVisible] = useState(false);
   const [modalTitle, setModalTitle] = useState("");
   const [modalEnergy, setModalEnergy] = useState("");
   const [modalQuip, setModalQuip] = useState("");
-
-  // PARTNER & DATE STATE
   const [partnerStatus, setPartnerStatus] = useState("");
   const [dateDisplay, setDateDisplay] = useState({ text: "Loading...", isSpecial: false });
 
-  // REFS
   const scaleKiss = useRef(new Animated.Value(1)).current; 
   const scaleSqueeze = useRef(new Animated.Value(1)).current;
   const fillAnim = useRef(new Animated.Value(0)).current;
@@ -70,11 +62,31 @@ export default function HomeScreen({ navigation }) {
   const currentUser = auth.currentUser;
   const isAdmin = currentUser?.email.toLowerCase() === MY_EMAIL.toLowerCase();
 
-  // 1. INIT, FETCH & DATE CALCULATION
+  // --- NEW: PUSH NOTIFICATION SENDER ---
+  const sendPushNotification = async (targetToken, title, body) => {
+    if (!targetToken) return;
+    try {
+      await fetch('https://exp.host/--/api/v2/push/send', {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Accept-encoding': 'gzip, deflate',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          to: targetToken,
+          sound: 'default',
+          title: title,
+          body: body,
+          data: { type: 'heartbeat' },
+        }),
+      });
+    } catch (e) { console.log("Push Error:", e); }
+  };
+
   useEffect(() => {
     const init = async () => {
       try { await Audio.setAudioModeAsync({ playsInSilentModeIOS: true, staysActiveInBackground: false, shouldDuckAndroid: true }); } catch (e) {}
-      
       try {
         const res = await listAll(ref(storage, '')); 
         if (res.items.length > 0) {
@@ -85,7 +97,7 @@ export default function HomeScreen({ navigation }) {
       } catch (e) { console.log("Vault Error:", e); }
     };
     init();
-    calculateRelationshipDays(); // Run Date Logic
+    calculateRelationshipDays();
 
     Animated.loop(
       Animated.sequence([
@@ -94,7 +106,6 @@ export default function HomeScreen({ navigation }) {
       ])
     ).start();
 
-    // LISTEN FOR PARTNER STATUS
     const partnerUid = isAdmin ? HER_UID : ADMIN_UID;
     const unsubStatus = onSnapshot(doc(db, "users", partnerUid), (docSnap) => {
         if (docSnap.exists()) {
@@ -106,14 +117,12 @@ export default function HomeScreen({ navigation }) {
     return () => unsubStatus();
   }, [isAdmin]);
 
-  // --- DATE LOGIC ---
   const calculateRelationshipDays = () => {
     const today = new Date();
     const start = new Date(ANNIVERSARY_DATE);
     const herBday = new Date(HER_BIRTHDAY);
     const hisBday = new Date(HIS_BIRTHDAY);
 
-    // 1. Check for Special Events (Month/Day match)
     const isAnniversary = (today.getMonth() === start.getMonth() && today.getDate() === start.getDate());
     const isHerBday = (today.getMonth() === herBday.getMonth() && today.getDate() === herBday.getDate());
     const isHisBday = (today.getMonth() === hisBday.getMonth() && today.getDate() === hisBday.getDate());
@@ -124,7 +133,6 @@ export default function HomeScreen({ navigation }) {
         return;
     }
     if (isHerBday) {
-        // Calculate age
         const age = today.getFullYear() - herBday.getFullYear();
         setDateDisplay({ text: `HAPPY ${age}th BIRTHDAY TO HER! 🎂`, isSpecial: true });
         return;
@@ -135,14 +143,11 @@ export default function HomeScreen({ navigation }) {
         return;
     }
 
-    // 2. Normal Days Counter
     const diffTime = Math.abs(today - start);
     const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)); 
     setDateDisplay({ text: `${diffDays} DAYS TOGETHER`, isSpecial: false });
   };
 
-
-  // 2. SLIDESHOW ENGINE
   useEffect(() => {
     if (vaultUrls.length <= 1) return;
     const total = vaultUrls.length;
@@ -159,8 +164,6 @@ export default function HomeScreen({ navigation }) {
     return () => clearTimeout(timer);
   }, [vaultUrls, showingA, indexA, indexB]); 
 
-
-  // --- ACTIONS ---
   const playSound = async (type) => {
     try {
         let soundFile = type === 'kiss' ? require('../../assets/kiss.mp3') : (isAdmin ? require('../../assets/squeeze.mp3') : require('../../assets/squeeze1.mp3'));
@@ -200,8 +203,10 @@ export default function HomeScreen({ navigation }) {
     particleInterval.current = setInterval(() => createParticle(type), 150);
   };
 
-  const endAction = (anim, type) => {
-    setIsCharging(false); clearInterval(particleInterval.current); anim.stopAnimation();
+  const endAction = async (anim, type) => {
+    setIsCharging(false); 
+    clearInterval(particleInterval.current); 
+    anim.stopAnimation();
     let pool = isAdmin ? (type === 'kiss' ? KISS_QUIPS_FOR_HER : SQUEEZE_QUIPS_FOR_HER) : (type === 'kiss' ? KISS_QUIPS_FOR_HIM : SQUEEZE_QUIPS_FOR_HIM);
 
     if (energy > 1100000) { 
@@ -209,12 +214,29 @@ export default function HomeScreen({ navigation }) {
       playSound(type);
       const score = Math.floor(energy).toLocaleString();
       const randomQuip = pool[Math.floor(Math.random() * pool.length)];
-      setModalTitle(type === 'kiss' ? "KISS SENT" : "SQUEEZE SENT"); setModalEnergy(score); setModalQuip(randomQuip); setModalVisible(true);
+      setModalTitle(type === 'kiss' ? "KISS SENT" : "SQUEEZE SENT"); 
+      setModalEnergy(score); 
+      setModalQuip(randomQuip); 
+      setModalVisible(true);
 
-      const targetUser = isAdmin ? HER_UID : ADMIN_UID;
+      const targetUid = isAdmin ? HER_UID : ADMIN_UID;
+      
+      // 1. Log to Firestore (Database Update)
       const newNotifRef = doc(collection(db, "notifications"));
-      setDoc(newNotifRef, { targetUid: targetUser, message: randomQuip, type: "heartbeat", read: false, imageUrl: "", sender: currentUser.uid, timestamp: Date.now() });
+      setDoc(newNotifRef, { targetUid, message: randomQuip, type: "heartbeat", read: false, imageUrl: "", sender: currentUser.uid, timestamp: Date.now() });
       setDoc(doc(db, "signals", "latest"), { type, sender: currentUser.uid, timestamp: Date.now(), energyVal: score, quipText: randomQuip });
+
+      // 2. TRIGGER PUSH NOTIFICATION (Buzzer)
+      try {
+        const userDoc = await getDoc(doc(db, "users", targetUid));
+        if (userDoc.exists()) {
+          const token = userDoc.data().pushToken;
+          if (token) {
+            const pushTitle = type === 'kiss' ? "A Kiss Received! 💋" : "A Squeeze Received! ❤️";
+            sendPushNotification(token, pushTitle, randomQuip);
+          }
+        }
+      } catch (e) { console.log("Token Fetch Error:", e); }
     }
     Animated.spring(anim, { toValue: 1, friction: 4, useNativeDriver: true }).start();
   };
@@ -228,23 +250,14 @@ export default function HomeScreen({ navigation }) {
 
   return (
     <View style={styles.container}>
-      {/* LAYER A */}
       <Animated.Image source={sourceA} style={[StyleSheet.absoluteFillObject, { opacity: opacityA }]} blurRadius={10} />
-      {/* LAYER B */}
       <Animated.Image source={sourceB} style={[StyleSheet.absoluteFillObject, { opacity: opacityB }]} blurRadius={10} />
       
       <LinearGradient colors={['rgba(0,0,0,0.5)', 'rgba(0,0,0,0.85)']} style={styles.overlay}>
-        
-        {/* --- DATES & STATUS HEADER --- */}
         <View style={styles.topSection}>
-            {/* Days Counter */}
             <View style={[styles.datePill, dateDisplay.isSpecial && styles.specialPill]}>
-                <Text style={[styles.dateText, dateDisplay.isSpecial && styles.specialText]}>
-                    {dateDisplay.text}
-                </Text>
+                <Text style={[styles.dateText, dateDisplay.isSpecial && styles.specialText]}>{dateDisplay.text}</Text>
             </View>
-
-            {/* Status Pill (Only if status exists) */}
             {partnerStatus ? (
                 <View style={styles.statusGlass}>
                     <View style={styles.statusDot} />
@@ -270,7 +283,6 @@ export default function HomeScreen({ navigation }) {
           </View>
         </Modal>
 
-        {/* --- PHOTO FRAME PING-PONG --- */}
         <View style={styles.cardContainer}>
           <View style={styles.photoFrame}>
             <View style={{flex:1, backgroundColor: 'rgba(255,255,255,0.05)'}}>
@@ -315,7 +327,6 @@ export default function HomeScreen({ navigation }) {
           )}
           <TouchableOpacity onPress={() => navigation.navigate('Settings')}><Ionicons name="settings-outline" size={26} color="#ccc" /></TouchableOpacity>
         </View>
-
       </LinearGradient>
     </View>
   );
@@ -324,29 +335,14 @@ export default function HomeScreen({ navigation }) {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   overlay: { flex: 1, paddingHorizontal: 20, paddingTop: 60 },
-  
-  // NEW TOP SECTION STYLES
   topSection: { alignItems: 'center', marginBottom: 20 },
-  
-  datePill: { 
-    marginBottom: 10, paddingHorizontal: 15, paddingVertical: 5, 
-    backgroundColor: 'rgba(255,255,255,0.1)', borderRadius: 15,
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' 
-  },
+  datePill: { marginBottom: 10, paddingHorizontal: 15, paddingVertical: 5, backgroundColor: 'rgba(255,255,255,0.1)', borderRadius: 15, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
   dateText: { color: '#ccc', fontSize: 12, fontWeight: 'bold', letterSpacing: 1 },
-  
   specialPill: { backgroundColor: 'rgba(255, 215, 0, 0.2)', borderColor: '#ffd700' },
   specialText: { color: '#ffd700', fontSize: 14, fontWeight: '900' },
-
-  statusGlass: { 
-    flexDirection: 'row', alignItems: 'center', 
-    backgroundColor: 'rgba(0,0,0,0.6)', 
-    paddingHorizontal: 20, paddingVertical: 8, borderRadius: 20,
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)'
-  },
+  statusGlass: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 20, paddingVertical: 8, borderRadius: 20, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
   statusDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#00e676', marginRight: 8 },
   statusText: { color: 'white', fontWeight: '600', fontSize: 13, letterSpacing: 0.5 },
-
   particle: { position: 'absolute', fontSize: 32, zIndex: 1, color: 'white' },
   cardContainer: { alignItems: 'center', marginBottom: 40 },
   photoFrame: { width: width * 0.8, height: width * 0.8, borderRadius: 30, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)' },
