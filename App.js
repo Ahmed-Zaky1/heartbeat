@@ -4,7 +4,7 @@ import { NavigationContainer } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
 
 // --- FIREBASE & NOTIFICATIONS ---
-import { auth, db } from './firebaseConfig'; // Ensure these are exported from your config
+import { auth, db } from './src/firebaseConfig'; // Ensure these are exported from your config
 import { doc, updateDoc } from 'firebase/firestore';
 import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
